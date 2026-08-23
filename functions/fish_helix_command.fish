@@ -159,6 +159,86 @@ function fish_helix_command
             case select_all
                 commandline -f beginning-of-buffer begin-selection end-of-buffer end-of-line backward-char
 
+            case select_line
+                # Select whole lines under the selection (helix `x`); on each
+                # repeat/count the selection grows one line further DOWN.
+                # NOTE: always read the actual selection bounds, NOT the cursor,
+                # so repeated presses keep extending instead of recomputing.
+                set -l cursor (commandline -C)
+                set -l b (commandline -B || commandline -C)
+                set -l e (commandline -E || math "$cursor + 1")
+
+                commandline |
+                    perl -e '
+                    use open qw(:std :utf8);
+                    do { local $/; my $t = <>;
+                    my ($b, $e, $cnt) = ("'$b'", "'$e'", "'$count'");
+                    $b = 0 if $b < 0;
+                    my $len = length($t);
+                    my $s = rindex($t, "\n", $b - 1) + 1;
+                    # Terminator of the line holding the current selection end.
+                    my $q = ($e > 0) ? index($t, "\n", $e - 1) : -1;
+                    $q = $len if $q < 0;
+                    # Already flush with the line end -> each step reaches one
+                    # line further down; otherwise the first step just snaps.
+                    my $extra = (($q == $e) || ($q == $e - 1)) ? $cnt : $cnt - 1;
+                    for (1 .. $extra) {
+                        last if $q >= $len;
+                        my $n = index($t, "\n", $q + 1);
+                        $q = ($n < 0) ? $len : $n;
+                    }
+                    print "$s $q"; }' |
+                    read -f start end
+
+                commandline -C $start
+                if test $fish_bind_mode = default
+                    commandline -f begin-selection
+                end
+                if test $end -ge (math "$start + 2")
+                    for i in (seq $start (math "$end - 2"))
+                        commandline -f forward-char
+                    end
+                end
+
+            case extend_line_up
+                # Extend the selection to include the line(s) above (helix `X`),
+                # one line per count step. No-op when already at the first line.
+                # NOTE: always read the actual selection bounds, NOT the cursor:
+                # in Normal mode the cursor sits at the selection END, so using it
+                # would make repeated X presses recompute from the bottom line.
+                set -l cursor (commandline -C)
+                set -l b (commandline -B || commandline -C)
+                set -l e (commandline -E || math "$cursor + 1")
+
+                commandline |
+                    perl -e '
+                    use open qw(:std :utf8);
+                    do { local $/; my $t = <>;
+                    my ($b, $cnt) = ("'$b'", "'$count'");
+                    $b = 0 if $b < 0;
+                    my $s = rindex($t, "\n", $b - 1) + 1;
+                    my $ok = 0;
+                    for (1 .. $cnt) {
+                        last if $s <= 0;
+                        my $nl = $s >= 2 ? rindex($t, "\n", $s - 2) : -1;
+                        $s = $nl < 0 ? 0 : $nl + 1;
+                        $ok = 1;
+                    }
+                    print $ok ? "$s" : "-1"; }' |
+                    read -f start
+
+                if test $start -ge 0
+                    commandline -C $start
+                    if test $fish_bind_mode = default
+                        commandline -f begin-selection
+                    end
+                    if test $e -ge (math "$start + 2")
+                        for i in (seq $start (math "$e - 2"))
+                            commandline -f forward-char
+                        end
+                    end
+                end
+
             case '*'
                 echo "[fish-helix]" Unknown command $command >&2
         end

@@ -54,9 +54,15 @@ function fish_helix_key_bindings --description 'helix-like key bindings for fish
 
     # Inherit shared key bindings.
     # Do this first so helix-bindings win over default.
-    for mode in insert default visual
-        __fish_shared_key_bindings -s -M $mode
+    # fish >= 4.8: __fish_shared_key_bindings prints its code instead of
+    # executing it, so it must be eval'd (same as fish_vi_key_bindings).
+    function __fish_helix_shared
+        eval "$(__fish_shared_key_bindings)"
     end
+    for mode in insert default visual
+        __fish_helix_shared -s -M $mode
+    end
+    functions -e __fish_helix_shared
 
     bind -s --preset -M insert \r execute
     bind -s --preset -M insert \n execute
@@ -219,7 +225,9 @@ function fish_helix_key_bindings --description 'helix-like key bindings for fish
 
         bind -s --preset -M $mode % "fish_helix_command select_all"
 
-        # FIXME x X \ex
+        bind -s --preset -M $mode x "fish_helix_command select_line; $commandline_v_repaint"
+        bind -s --preset -M $mode X "fish_helix_command extend_line_up; $commandline_v_repaint"
+        # FIXME \ex
         # FIXME J
         # FIXME \cc
 
