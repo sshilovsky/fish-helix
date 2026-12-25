@@ -1,6 +1,8 @@
 # fish-helix
 helix key bindings for fish
 
+Barely maintained if at all as of now. Check out https://codeberg.org/deeplydigital/fish-helix instead.
+
 # Installation
 
 Dependencies: fish >= 4², GNU tools¹, perl.
